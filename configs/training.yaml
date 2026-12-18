@@ -1,0 +1,38 @@
+# Diffuzer v1 training configuration (initial values, override as needed).
+seed: 42
+
+optimizer: AdamW
+learning_rate: 1.0e-4
+min_lr: 1.0e-6
+weight_decay: 0.01
+betas: [0.9, 0.95]
+warmup_steps: 500
+scheduler: cosine
+grad_clip: 1.0
+
+ema_decay: 0.999
+effective_batch_size: 16
+micro_batch_size: 2
+
+max_steps: 20000
+time_distribution: uniform   # uniform on [0, 1] or logit_normal
+
+precision: auto              # auto | bf16 | fp16 | fp32
+gradient_checkpointing: true
+num_workers: 2
+
+log_every: 10
+validate_every: 250
+val_batches: 16
+checkpoint_every: 500
+keep_last_checkpoints: 3
+sample_every: 500
+sample_count: 4
+
+resume: null                 # path to checkpoint, or "auto" for latest.pt
+output_dir: runs/diffuzer_v1
+cache_dir: cache/diffuzer_v1
+
+# Sampling defaults used for periodic validation samples / inference
+sampling_steps: 30
+guidance_scale: 4.0

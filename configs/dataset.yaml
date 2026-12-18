@@ -1,0 +1,36 @@
+# Diffuzer v1 dataset configuration for the full 15,000-record Wikimedia dataset
+# (data/manifest.jsonl + data/images/).
+manifest: data/manifest.jsonl
+resolution: 256
+train_split: train
+val_split: val
+test_split: test
+
+# Frozen pretrained components
+vae_model: stabilityai/sd-vae-ft-mse
+text_model: google-t5/t5-base
+text_max_len: 128
+scene_max_tokens: 96
+
+# Caches (float16 memmap/npy files, see diffuzer/data/caching.py)
+latent_cache_dir: cache/latents
+text_cache_dir: cache/text
+
+# Target domain distribution (targets, not fabricated contents)
+target_counts:
+  physics: 3000
+  mathematics: 2500
+  biology: 3000
+  chemistry: 2500
+  engineering: 2000
+  earth_space: 2000
+
+# Reproducible split proportions
+split_ratios:
+  train: 0.90
+  val: 0.05
+  test: 0.05
+split_seed: 42
+
+# Perceptual duplicate detection threshold (dHash 64-bit Hamming distance)
+near_duplicate_hamming: 2

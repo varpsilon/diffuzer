@@ -1,0 +1,15 @@
+# Diffuzer v1 runtime + development dependencies.
+# Kaggle images already provide a CUDA-enabled PyTorch; do not blindly upgrade it.
+torch>=2.1.0
+numpy>=1.24.0
+Pillow>=10.0.0
+PyYAML>=6.0
+pydantic>=2.0.0
+tqdm>=4.66.0
+# Pretrained frozen encoders (only needed for caching / inference, not unit tests)
+diffusers>=0.27.0
+transformers>=4.40.0
+sentencepiece>=0.1.99
+safetensors>=0.4.0
+# Test suite
+pytest>=7.4.0

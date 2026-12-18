@@ -1,0 +1,117 @@
+{
+  "source": "Wikimedia Commons API (commons.wikimedia.org)",
+  "retrieved_utc": "2026-12-17T13:17:30.967080+00:00",
+  "targets": {
+    "physics": 3000,
+    "mathematics": 2500,
+    "biology": 3000,
+    "chemistry": 2500,
+    "engineering": 2000,
+    "earth_space": 2000
+  },
+  "actual_counts": {
+    "physics": 3000,
+    "mathematics": 2500,
+    "biology": 3000,
+    "chemistry": 2500,
+    "engineering": 2000,
+    "earth_space": 2000
+  },
+  "split_counts": {
+    "test": 750,
+    "train": 13500,
+    "val": 750
+  },
+  "license_counts": {
+    "CC BY-SA 4.0": 4669,
+    "Public domain": 3291,
+    "CC BY 3.0": 539,
+    "CC BY-SA 3.0": 3909,
+    "CC BY 4.0": 1233,
+    "CC0": 972,
+    "CC BY 2.5": 64,
+    "CC BY-SA 2.5": 80,
+    "CC BY-SA 3.0 de": 33,
+    "CC BY-SA 2.0 de": 29,
+    "CC BY-SA 3.0 gr": 2,
+    "CC BY 2.0 de": 2,
+    "CC BY 2.5 pl": 1,
+    "CC BY-SA 2.0 uk": 70,
+    "CC BY 2.0": 60,
+    "CC BY-SA 3.0 rs": 1,
+    "CC BY-SA 2.0": 24,
+    "CC BY-SA 3.0 it": 2,
+    "CC BY 1.0": 3,
+    "CC BY-SA 1.0": 9,
+    "CC BY-SA 2.0 fr": 5,
+    "CC BY-SA 3.0 pl": 1,
+    "CC BY 2.1 jp": 1
+  },
+  "download_stats": {
+    "physics": {},
+    "mathematics": {
+      "metadata_pages": 2150,
+      "reject_aspect": 247,
+      "already_have": 707,
+      "reject_small": 606,
+      "reject_caption": 89,
+      "reject_license": 9,
+      "reject_mime": 1,
+      "reject_duplicate_sha": 5,
+      "download_retries_exhausted": 2,
+      "accepted": 459
+    },
+    "biology": {
+      "metadata_pages": 4350,
+      "reject_small": 599,
+      "already_have": 196,
+      "reject_aspect": 853,
+      "reject_caption": 125,
+      "reject_mime": 4,
+      "reject_license": 55,
+      "accepted": 2500,
+      "reject_duplicate_sha": 5
+    },
+    "chemistry": {
+      "metadata_pages": 5600,
+      "reject_small": 1950,
+      "already_have": 442,
+      "reject_aspect": 995,
+      "reject_caption": 147,
+      "reject_mime": 20,
+      "reject_license": 25,
+      "accepted": 2000,
+      "reject_duplicate_sha": 9,
+      "download_TypeError:cannot unpack non-iterable int object": 1
+    },
+    "engineering": {
+      "metadata_pages": 6050,
+      "reject_small": 2336,
+      "reject_aspect": 1113,
+      "already_have": 710,
+      "reject_caption": 286,
+      "reject_license": 57,
+      "reject_mime": 13,
+      "accepted": 1500
+    },
+    "earth_space": {
+      "metadata_pages": 4200,
+      "reject_caption": 186,
+      "reject_small": 673,
+      "already_have": 92,
+      "reject_aspect": 1124,
+      "reject_license": 76,
+      "reject_mime": 23,
+      "accepted": 2000,
+      "download_retries_exhausted": 2
+    }
+  },
+  "manifest": "data/manifest.jsonl",
+  "notes": [
+    "Captions come from Commons ImageDescription/ObjectName metadata, not fabricated.",
+    "Licenses are Commons LicenseShortName values; see quality.license_url per record.",
+    "scene metadata is minimal (domain+style only); object-level structure is not annotated.",
+    "style labels are deterministic keyword heuristics from title+caption.",
+    "Thumbnails were rendered by Wikimedia at requested width; attribution/license terms apply per file."
+  ]
+}

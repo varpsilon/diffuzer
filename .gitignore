@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+runs/
+cache/
+eval_output/
+generated/
+*.egg-info/
+build/
+dist/
+kaggle_upload/
+.ipynb_checkpoints/
+
+# Large/local-only training and download artifacts (dataset manifest+images ARE tracked)
+data/_precache/
+data/_download_state.jsonl
+data/download.log
+data/model_download.log
+*.partial.npy
+*.partial.json
+*.tmp.pt

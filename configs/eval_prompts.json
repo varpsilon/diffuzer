@@ -1,0 +1,327 @@
+[
+  {
+    "id": "physics_01",
+    "domain": "physics",
+    "prompt": "An educational physics diagram of electromagnetic induction: a bar magnet moving through a copper coil connected to a galvanometer, with magnetic field lines and induced current direction labeled.",
+    "style": "educational_diagram",
+    "scene": {
+      "domain": "physics",
+      "style": "educational_diagram",
+      "objects": [
+        {"id": "magnet", "type": "bar_magnet", "properties": [{"name": "pole_orientation", "value": "N-S"}]},
+        {"id": "coil", "type": "copper_coil", "properties": [{"name": "turns", "value": 20}]},
+        {"id": "meter", "type": "galvanometer", "properties": [{"name": "needle_deflection", "value": "right"}]}
+      ],
+      "relationships": [
+        {"subject": "magnet", "predicate": "moves_through", "object": "coil"},
+        {"subject": "coil", "predicate": "connected_to", "object": "meter"}
+      ],
+      "spatial": [
+        {"subject": "magnet", "relation": "along_axis_of", "object": "coil"},
+        {"subject": "meter", "relation": "right_of", "object": "coil"}
+      ],
+      "geometry": {"coordinate_system": "cartesian", "view": "side_cutaway", "dimensions": [2, 1.2]},
+      "constraints": [{"kind": "physical_law", "description": "Faraday's law of induction", "expression": "emf = -dPhi/dt"}]
+    }
+  },
+  {
+    "id": "physics_02",
+    "domain": "physics",
+    "prompt": "A clean schematic of a concave mirror ray diagram showing parallel incident rays reflecting through the focal point, with principal axis and focal length marked.",
+    "style": "schematic",
+    "scene": {
+      "domain": "physics",
+      "style": "schematic",
+      "objects": [
+        {"id": "mirror", "type": "concave_mirror"},
+        {"id": "rays", "type": "light_rays", "properties": [{"name": "direction", "value": "parallel_to_axis"}]},
+        {"id": "focus", "type": "focal_point"}
+      ],
+      "relationships": [
+        {"subject": "rays", "predicate": "reflect_through", "object": "focus"}
+      ],
+      "spatial": [
+        {"subject": "focus", "relation": "on", "object": "principal_axis"},
+        {"subject": "mirror", "relation": "left_of", "object": "focus"}
+      ],
+      "geometry": {"coordinate_system": "cartesian", "view": "side_view", "units": "arbitrary"},
+      "constraints": [{"kind": "optics", "description": "law of reflection", "expression": "angle_i = angle_r"}]
+    }
+  },
+  {
+    "id": "mathematics_01",
+    "domain": "mathematics",
+    "prompt": "A precise mathematical diagram of the unit circle showing an angle theta, the point (cos theta, sin theta), coordinate axes, and labeled projections onto both axes.",
+    "style": "educational_diagram",
+    "scene": {
+      "domain": "mathematics",
+      "style": "educational_diagram",
+      "objects": [
+        {"id": "circle", "type": "unit_circle", "properties": [{"name": "radius", "value": 1.0}]},
+        {"id": "point", "type": "point_on_circle"},
+        {"id": "angle", "type": "angle_arc", "properties": [{"name": "symbol", "value": "theta"}]}
+      ],
+      "relationships": [
+        {"subject": "point", "predicate": "lies_on", "object": "circle"},
+        {"subject": "angle", "predicate": "measured_from", "object": "positive_x_axis"}
+      ],
+      "spatial": [
+        {"subject": "circle", "relation": "centered_at", "object": "origin"}
+      ],
+      "geometry": {"coordinate_system": "cartesian", "view": "2d_plot", "dimensions": [2, 2], "bounds": [-1.5, -1.5, 1.5, 1.5]},
+      "constraints": [{"kind": "equation", "description": "unit circle identity", "expression": "x^2 + y^2 = 1"}]
+    }
+  },
+  {
+    "id": "mathematics_02",
+    "domain": "mathematics",
+    "prompt": "A graph theory diagram of a planar graph with five labeled vertices and six edges, with vertices drawn as filled circles and edges as straight line segments without crossings.",
+    "style": "schematic",
+    "scene": {
+      "domain": "mathematics",
+      "style": "schematic",
+      "objects": [
+        {"id": "v1", "type": "vertex", "properties": [{"name": "label", "value": "A"}]},
+        {"id": "v2", "type": "vertex", "properties": [{"name": "label", "value": "B"}]},
+        {"id": "v3", "type": "vertex", "properties": [{"name": "label", "value": "C"}]},
+        {"id": "v4", "type": "vertex", "properties": [{"name": "label", "value": "D"}]},
+        {"id": "v5", "type": "vertex", "properties": [{"name": "label", "value": "E"}]}
+      ],
+      "relationships": [
+        {"subject": "v1", "predicate": "connected_to", "object": "v2"},
+        {"subject": "v2", "predicate": "connected_to", "object": "v3"},
+        {"subject": "v3", "predicate": "connected_to", "object": "v1"},
+        {"subject": "v3", "predicate": "connected_to", "object": "v4"},
+        {"subject": "v4", "predicate": "connected_to", "object": "v5"},
+        {"subject": "v5", "predicate": "connected_to", "object": "v1"}
+      ],
+      "spatial": [
+        {"subject": "v4", "relation": "below", "object": "v3"},
+        {"subject": "v5", "relation": "right_of", "object": "v4"}
+      ],
+      "geometry": {"view": "2d_planar_embedding", "dimensions": [2, 2]},
+      "constraints": [{"kind": "graph_property", "description": "planar graph with 5 vertices and 6 edges"}]
+    }
+  },
+  {
+    "id": "biology_01",
+    "domain": "biology",
+    "prompt": "A labeled biological diagram of an animal cell showing the nucleus, mitochondria, endoplasmic reticulum, and cell membrane in cross section with clear boundaries.",
+    "style": "educational_diagram",
+    "scene": {
+      "domain": "biology",
+      "style": "educational_diagram",
+      "objects": [
+        {"id": "nucleus", "type": "nucleus", "properties": [{"name": "shape", "value": "spherical"}]},
+        {"id": "mito", "type": "mitochondrion", "properties": [{"name": "count", "value": 3}]},
+        {"id": "er", "type": "endoplasmic_reticulum"},
+        {"id": "membrane", "type": "cell_membrane"}
+      ],
+      "relationships": [
+        {"subject": "nucleus", "predicate": "enclosed_by", "object": "membrane"},
+        {"subject": "mito", "predicate": "located_in", "object": "cytoplasm"}
+      ],
+      "spatial": [
+        {"subject": "nucleus", "relation": "center_of", "object": "cell"},
+        {"subject": "er", "relation": "adjacent_to", "object": "nucleus"},
+        {"subject": "mito", "relation": "around", "object": "nucleus"}
+      ],
+      "geometry": {"view": "cross_section", "dimensions": [1, 1]},
+      "constraints": [{"kind": "scale", "description": "schematic not to scale"}]
+    }
+  },
+  {
+    "id": "biology_02",
+    "domain": "biology",
+    "prompt": "A molecular biology diagram of DNA replication showing a replication fork, unwound double helix, leading strand, lagging strand, and Okazaki fragments.",
+    "style": "schematic",
+    "scene": {
+      "domain": "biology",
+      "style": "schematic",
+      "objects": [
+        {"id": "fork", "type": "replication_fork"},
+        {"id": "helix", "type": "dna_double_helix"},
+        {"id": "leading", "type": "leading_strand"},
+        {"id": "lagging", "type": "lagging_strand"},
+        {"id": "okazaki", "type": "okazaki_fragments", "properties": [{"name": "count", "value": 4}]}
+      ],
+      "relationships": [
+        {"subject": "fork", "predicate": "unwinds", "object": "helix"},
+        {"subject": "leading", "predicate": "synthesized_continuously_away_from", "object": "fork"},
+        {"subject": "okazaki", "predicate": "part_of", "object": "lagging"}
+      ],
+      "spatial": [
+        {"subject": "leading", "relation": "above", "object": "lagging"},
+        {"subject": "fork", "relation": "left_of", "object": "helix"}
+      ],
+      "geometry": {"view": "molecular_schematic", "dimensions": [1.5, 1]},
+      "constraints": [{"kind": "directionality", "description": "DNA synthesis proceeds 5' to 3'"}]
+    }
+  },
+  {
+    "id": "chemistry_01",
+    "domain": "chemistry",
+    "prompt": "A clear molecular structure diagram of a water molecule showing one oxygen atom bonded to two hydrogen atoms with a bent geometry and labeled bond angle.",
+    "style": "molecular_structure",
+    "scene": {
+      "domain": "chemistry",
+      "style": "molecular_structure",
+      "objects": [
+        {"id": "o1", "type": "oxygen_atom", "properties": [{"name": "symbol", "value": "O"}]},
+        {"id": "h1", "type": "hydrogen_atom", "properties": [{"name": "symbol", "value": "H"}]},
+        {"id": "h2", "type": "hydrogen_atom", "properties": [{"name": "symbol", "value": "H"}]}
+      ],
+      "relationships": [
+        {"subject": "o1", "predicate": "single_bond", "object": "h1"},
+        {"subject": "o1", "predicate": "single_bond", "object": "h2"}
+      ],
+      "spatial": [
+        {"subject": "h1", "relation": "upper_left_of", "object": "o1"},
+        {"subject": "h2", "relation": "upper_right_of", "object": "o1"}
+      ],
+      "geometry": {"view": "ball_and_stick", "dimensions": [1, 1]},
+      "constraints": [{"kind": "bond_angle", "description": "bent molecular geometry", "value": 104.5, "unit": "degrees"}]
+    }
+  },
+  {
+    "id": "chemistry_02",
+    "domain": "chemistry",
+    "prompt": "A laboratory apparatus diagram for simple distillation showing a round-bottom flask with liquid, a thermometer, a condenser, and a receiving flask with clear connections.",
+    "style": "educational_diagram",
+    "scene": {
+      "domain": "chemistry",
+      "style": "educational_diagram",
+      "objects": [
+        {"id": "flask", "type": "round_bottom_flask", "properties": [{"name": "contains", "value": "liquid_mixture"}]},
+        {"id": "thermometer", "type": "thermometer"},
+        {"id": "condenser", "type": "liebig_condenser"},
+        {"id": "receiver", "type": "receiving_flask"}
+      ],
+      "relationships": [
+        {"subject": "flask", "predicate": "connected_to", "object": "condenser"},
+        {"subject": "condenser", "predicate": "drains_into", "object": "receiver"},
+        {"subject": "thermometer", "predicate": "inserted_in", "object": "flask"}
+      ],
+      "spatial": [
+        {"subject": "condenser", "relation": "right_of", "object": "flask"},
+        {"subject": "condenser", "relation": "slopes_downward_toward", "object": "receiver"}
+      ],
+      "geometry": {"view": "side_view", "dimensions": [1.5, 1]},
+      "constraints": [{"kind": "process", "description": "separation by boiling point difference"}]
+    }
+  },
+  {
+    "id": "engineering_01",
+    "domain": "engineering",
+    "prompt": "An engineering cross-section diagram of a hydraulic piston showing the cylinder, piston head, fluid chamber, inlet and outlet valves, and force arrows with labels.",
+    "style": "schematic",
+    "scene": {
+      "domain": "engineering",
+      "style": "schematic",
+      "objects": [
+        {"id": "cylinder", "type": "hydraulic_cylinder"},
+        {"id": "piston", "type": "piston_head"},
+        {"id": "fluid", "type": "hydraulic_fluid"},
+        {"id": "valve_in", "type": "inlet_valve"},
+        {"id": "valve_out", "type": "outlet_valve"}
+      ],
+      "relationships": [
+        {"subject": "piston", "predicate": "slides_inside", "object": "cylinder"},
+        {"subject": "fluid", "predicate": "pressurizes", "object": "piston"},
+        {"subject": "valve_in", "predicate": "admits_fluid_to", "object": "cylinder"}
+      ],
+      "spatial": [
+        {"subject": "valve_in", "relation": "bottom_left_of", "object": "cylinder"},
+        {"subject": "valve_out", "relation": "bottom_right_of", "object": "cylinder"},
+        {"subject": "piston", "relation": "inside", "object": "cylinder"}
+      ],
+      "geometry": {"view": "cross_section", "dimensions": [1.5, 1], "units": "arbitrary"},
+      "constraints": [{"kind": "physical_law", "description": "Pascal's principle", "expression": "F1/A1 = F2/A2"}]
+    }
+  },
+  {
+    "id": "engineering_02",
+    "domain": "engineering",
+    "prompt": "A structural engineering diagram of a simply supported beam under a central point load, showing support triangles, the beam, a downward force arrow, and the bending moment curve below.",
+    "style": "schematic",
+    "scene": {
+      "domain": "engineering",
+      "style": "schematic",
+      "objects": [
+        {"id": "beam", "type": "beam", "properties": [{"name": "length", "value": 6.0, "unit": "m"}]},
+        {"id": "support_l", "type": "pin_support"},
+        {"id": "support_r", "type": "roller_support"},
+        {"id": "load", "type": "point_load", "properties": [{"name": "direction", "value": "downward"}]},
+        {"id": "moment", "type": "bending_moment_diagram"}
+      ],
+      "relationships": [
+        {"subject": "load", "predicate": "applied_at_midpoint_of", "object": "beam"},
+        {"subject": "beam", "predicate": "supported_by", "object": "support_l"},
+        {"subject": "beam", "predicate": "supported_by", "object": "support_r"}
+      ],
+      "spatial": [
+        {"subject": "support_l", "relation": "below_left_end_of", "object": "beam"},
+        {"subject": "support_r", "relation": "below_right_end_of", "object": "beam"},
+        {"subject": "moment", "relation": "below", "object": "beam"}
+      ],
+      "geometry": {"view": "elevation", "coordinate_system": "cartesian", "dimensions": [6, 2]},
+      "constraints": [{"kind": "equilibrium", "description": "static equilibrium", "expression": "sum(F)=0, sum(M)=0"}]
+    }
+  },
+  {
+    "id": "earth_space_01",
+    "domain": "earth_space",
+    "prompt": "An Earth science diagram of the water cycle showing the sun, ocean, land, mountains, clouds, evaporation arrows, condensation, precipitation, and runoff arrows.",
+    "style": "educational_diagram",
+    "scene": {
+      "domain": "earth_space",
+      "style": "educational_diagram",
+      "objects": [
+        {"id": "sun", "type": "sun"},
+        {"id": "ocean", "type": "ocean"},
+        {"id": "land", "type": "landmass"},
+        {"id": "mountains", "type": "mountains"},
+        {"id": "clouds", "type": "clouds"},
+        {"id": "rain", "type": "precipitation"}
+      ],
+      "relationships": [
+        {"subject": "sun", "predicate": "heats", "object": "ocean"},
+        {"subject": "ocean", "predicate": "evaporates_into", "object": "clouds"},
+        {"subject": "clouds", "predicate": "precipitates_over", "object": "mountains"},
+        {"subject": "mountains", "predicate": "runoff_to", "object": "ocean"}
+      ],
+      "spatial": [
+        {"subject": "sun", "relation": "upper_left_of", "object": "sky"},
+        {"subject": "ocean", "relation": "left_of", "object": "land"},
+        {"subject": "clouds", "relation": "above", "object": "mountains"}
+      ],
+      "geometry": {"view": "landscape_cross_section", "dimensions": [2, 1]},
+      "constraints": [{"kind": "cycle", "description": "conservation of water mass"}]
+    }
+  },
+  {
+    "id": "earth_space_02",
+    "domain": "earth_space",
+    "prompt": "An astronomy diagram of the solar system showing the Sun at the center and concentric elliptical orbits of the eight planets in correct order with labels.",
+    "style": "educational_diagram",
+    "scene": {
+      "domain": "earth_space",
+      "style": "educational_diagram",
+      "objects": [
+        {"id": "sun", "type": "sun"},
+        {"id": "inner", "type": "terrestrial_planets", "properties": [{"name": "count", "value": 4}]},
+        {"id": "outer", "type": "gas_giant_planets", "properties": [{"name": "count", "value": 4}]}
+      ],
+      "relationships": [
+        {"subject": "inner", "predicate": "orbits", "object": "sun"},
+        {"subject": "outer", "predicate": "orbits", "object": "sun"}
+      ],
+      "spatial": [
+        {"subject": "inner", "relation": "closer_to", "object": "sun"},
+        {"subject": "outer", "relation": "farther_from", "object": "sun"}
+      ],
+      "geometry": {"view": "top_down_orbital_plane", "coordinate_system": "polar", "dimensions": [2, 2]},
+      "constraints": [{"kind": "ordering", "description": "planetary order from the Sun: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune"}]
+    }
+  }
+]

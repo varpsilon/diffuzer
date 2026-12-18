@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "diffuzer"
+version = "0.1.0"
+description = "Diffuzer v1: a scientific latent diffusion transformer trained with Rectified Flow"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "torch>=2.1.0",
+  "numpy>=1.24.0",
+  "Pillow>=10.0.0",
+  "PyYAML>=6.0",
+  "pydantic>=2.0.0",
+  "tqdm>=4.66.0",
+]
+
+[project.optional-dependencies]
+pretrained = [
+  "diffusers>=0.27.0",
+  "transformers>=4.40.0",
+  "sentencepiece>=0.1.99",
+  "safetensors>=0.4.0",
+]
+test = ["pytest>=7.4.0"]
+
+[tool.setuptools.packages.find]
+include = ["diffuzer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,30 @@
+# Diffuzer v1 architecture configuration.
+# Locked baseline: 256x256 images -> 32x32x4 latents -> 2x2 patches -> 256 tokens.
+latent_channels: 4
+latent_size: 32          # 256 / 8 (VAE spatial compression)
+patch_size: 2
+hidden_size: 512
+depth: 12
+num_heads: 8
+mlp_ratio: 4.0
+norm_eps: 1.0e-6
+rope_theta: 10000.0
+
+text_dim: 768            # T5-Base output dimension
+text_max_len: 128
+
+time_embed_dim: 256      # sinusoidal feature width before MLP
+
+# Structured scientific scene conditioning (trainable custom encoder)
+use_scene: true
+scene_hidden_size: 512
+scene_depth: 2
+scene_heads: 8
+scene_mlp_ratio: 4.0
+scene_max_tokens: 96
+scene_vocab_size: 2048   # hashed value-token vocabulary (extensible)
+scene_kind_size: 16      # number of typed token kinds
+scene_num_freqs: 32      # numeric Fourier features -> 2*32 = 64 dims
+
+# Classifier-free guidance conditioning dropout
+cond_dropout: 0.1

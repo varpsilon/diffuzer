@@ -1,0 +1,15 @@
+# Kaggle training overlay (merge after model/training/dataset configs).
+# Kaggle inputs are read-only under /kaggle/input; only /kaggle/working persists.
+# Dataset paths (manifest, latent/text caches) should come from a resolved
+# dataset YAML written by notebooks/Diffuzer_Kaggle_Training.ipynb under
+# /kaggle/working so they are not overridden here.
+training:
+  output_dir: /kaggle/working/diffuzer_v1
+  cache_dir: /kaggle/working/cache
+  num_workers: 2
+  precision: auto
+  gradient_checkpointing: true
+  resume: auto
+  # Full checkpoints are ~1.25 GB each; keep 2 periodic + latest + best (~5 GB)
+  # so caches + checkpoints stay well under the 20 GB /kaggle/working limit.
+  keep_last_checkpoints: 2
