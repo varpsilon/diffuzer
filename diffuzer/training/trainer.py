@@ -568,12 +568,15 @@ class Trainer:
                                 )
                         barrier(self.dist)
 
+                    # All ranks must enter this block on scheduled sample
+                    # steps. Only rank 0 has sample_fn (workers set it to
+                    # None), so conditioning the barrier on sample_fn would
+                    # deadlock DDP after the first sample.
                     if (
                         cfg.sample_every > 0
                         and self.step % cfg.sample_every == 0
-                        and self.sample_fn is not None
                     ):
-                        if is_main:
+                        if is_main and self.sample_fn is not None:
                             try:
                                 self.sample_fn(self.step, self.ema.ema_model)
                             except Exception as exc:  # do not kill training on sample failure

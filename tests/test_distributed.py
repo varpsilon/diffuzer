@@ -135,9 +135,6 @@ def sample_fn(step, ema_model):
     marker = OUT / f"sample_rank0_step{step}.txt"
     marker.write_text(f"rank={RANK} step={step}")
 
-def forbid_sample_fn(step, ema_model):
-    raise AssertionError("sample_fn called on non-main rank")
-
 dist = setup_distributed()
 try:
     c1 = cfg(4)
@@ -150,7 +147,7 @@ try:
     # snapshot (not rank 0's stream on every worker).
     for _ in range(RANK + 1):
         torch.rand(1)
-    t1.sample_fn = sample_fn if t1.dist.is_main else forbid_sample_fn
+    t1.sample_fn = sample_fn if t1.dist.is_main else None
     r1 = t1.train()
     assert r1["step"] == 4, (RANK, r1)
     saved_next_state = torch.get_rng_state()
@@ -167,7 +164,7 @@ try:
         RANK,
         "resumed rank RNG stream mismatch",
     )
-    t2.sample_fn = sample_fn if t2.dist.is_main else forbid_sample_fn
+    t2.sample_fn = sample_fn if t2.dist.is_main else None
     r2 = t2.train()
     assert r2["step"] == 6, (RANK, r2)
 
