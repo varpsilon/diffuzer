@@ -1,11 +1,11 @@
 # Diffuzer v1 architecture configuration.
-# Locked baseline: 256x256 images -> 32x32x4 latents -> 2x2 patches -> 256 tokens.
+# Locked baseline: 512x512 images -> 64x64x4 latents -> 2x2 patches -> 1024 tokens.
 latent_channels: 4
-latent_size: 32          # 256 / 8 (VAE spatial compression)
+latent_size: 64          # 512 / 8 (VAE spatial compression)
 patch_size: 2
-hidden_size: 512
-depth: 12
-num_heads: 8
+hidden_size: 640
+depth: 14
+num_heads: 10
 mlp_ratio: 4.0
 norm_eps: 1.0e-6
 rope_theta: 10000.0
@@ -17,7 +17,7 @@ time_embed_dim: 256      # sinusoidal feature width before MLP
 
 # Structured scientific scene conditioning (trainable custom encoder)
 use_scene: true
-scene_hidden_size: 512
+scene_hidden_size: 640
 scene_depth: 2
 scene_heads: 8
 scene_mlp_ratio: 4.0
