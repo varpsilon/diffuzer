@@ -51,8 +51,19 @@ class T5TextEncoder:
                 "transformers is required to load the T5 text encoder. "
                 "Install transformers and sentencepiece."
             ) from e
-        tokenizer = AutoTokenizer.from_pretrained(model_name)
-        model = T5EncoderModel.from_pretrained(model_name, torch_dtype=dtype)
+        # Prefer the local Hugging Face cache first: loading a cached model
+        # with local_files_only avoids long network timeouts when the Hub is
+        # unreachable, then fall back to downloading only if it is not cached.
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
+        except OSError:
+            tokenizer = AutoTokenizer.from_pretrained(model_name)
+        try:
+            model = T5EncoderModel.from_pretrained(
+                model_name, torch_dtype=dtype, local_files_only=True
+            )
+        except OSError:
+            model = T5EncoderModel.from_pretrained(model_name, torch_dtype=dtype)
         return cls(
             tokenizer, model, max_length=max_length, device=device, dtype=dtype
         )

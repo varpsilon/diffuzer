@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Diffuzer Studio — text to image</title>
+  <meta name="description" content="A tiny local studio for Diffuzer v1: prompt it, create an image, watch the latent field resolve." />
+  <meta name="theme-color" content="#f2eee5" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <div class="ambient-grid"></div>
+    <div class="ambient-grain"></div>
+  </div>
+
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Diffuzer Studio home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-word">Diffuzer</span>
+        <span class="brand-slash">/</span>
+        <span class="brand-sub">studio</span>
+      </a>
+      <div class="topbar-right">
+        <span class="version-tag">v1 · step 30,000</span>
+        <div class="engine-pill" id="enginePill" data-state="loading" role="status" aria-live="polite">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="engineLabel">Warming engine</span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">
+            <span>Text <span class="arrow">→</span> Image</span>
+            <span class="rule" aria-hidden="true"></span>
+            <span>Local rectified flow</span>
+          </p>
+          <h1>Say it. <em>See it.</em></h1>
+        </div>
+        <p class="hero-note">
+          A temporary studio for our Diffuzer v1 model. Give it a prompt, pick a
+          scientific context, and watch a 256 × 256 image surface from noise —
+          all on this machine.
+        </p>
+      </section>
+
+      <section class="workspace" aria-label="Image generator">
+        <form class="composer panel" id="composer" novalidate>
+          <div class="panel-head">
+            <div class="panel-heading">
+              <span class="section-num">01</span>
+              <h2>Compose</h2>
+            </div>
+            <span class="panel-meta">T5 · CFG · Euler</span>
+          </div>
+
+          <div class="field prompt-field" id="promptField">
+            <div class="field-label-row">
+              <label for="prompt">Prompt</label>
+              <span class="char-count"><span id="charCount">0</span> / 400</span>
+            </div>
+            <div class="prompt-wrap">
+              <textarea
+                id="prompt"
+                name="prompt"
+                rows="4"
+                maxlength="400"
+                spellcheck="true"
+                placeholder="Describe a scientific diagram, e.g. a clean equilateral triangle with labeled vertices…"
+              ></textarea>
+              <button type="button" class="clear-btn" id="clearPrompt" aria-label="Clear prompt" hidden>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+              </button>
+            </div>
+            <div class="prompt-ideas" aria-label="Prompt ideas">
+              <span class="ideas-label">Try</span>
+              <button type="button" class="idea-chip" data-prompt="A clean geometry diagram of an equilateral triangle with vertices labeled A, B, and C and tick marks on equal sides.">Triangle diagram</button>
+              <button type="button" class="idea-chip" data-prompt="A simple pendulum diagram showing the string, bob, and angle of displacement from equilibrium.">Pendulum</button>
+              <button type="button" class="idea-chip" data-prompt="A free-body diagram of a block on a flat surface with force arrows for gravity, normal force, and friction.">Free-body diagram</button>
+              <button type="button" class="idea-chip" data-prompt="A diagram of the solar system showing the Sun and planets in orbit, not to scale.">Solar system</button>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="domain">Domain</label>
+              <div class="select-wrap">
+                <select id="domain" name="domain">
+                  <option value="physics" selected>Physics</option>
+                  <option value="mathematics">Mathematics</option>
+                  <option value="chemistry">Chemistry</option>
+                  <option value="biology">Biology</option>
+                  <option value="engineering">Engineering</option>
+                  <option value="earth_space">Earth &amp; space</option>
+                </select>
+                <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+              </div>
+            </div>
+            <div class="field">
+              <label for="style">Style</label>
+              <div class="select-wrap">
+                <select id="style" name="style">
+                  <option value="diagram" selected>Diagram</option>
+                  <option value="scientific_illustration">Scientific illustration</option>
+                  <option value="plot">Plot / graph</option>
+                  <option value="molecular_structure">Molecular structure</option>
+                  <option value="micrograph">Micrograph</option>
+                </select>
+                <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="tuning-card">
+            <div class="slider-row">
+              <div class="slider-head">
+                <div class="slider-label-group">
+                  <label for="steps">Steps</label>
+                  <span class="slider-help">fidelity ↔ speed</span>
+                </div>
+                <output id="stepsOut" for="steps">18</output>
+              </div>
+              <input type="range" id="steps" name="steps" min="6" max="30" step="1" value="18" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <div class="slider-label-group">
+                  <label for="guidance">Guidance</label>
+                  <span class="slider-help">prompt adherence</span>
+                </div>
+                <output id="guidanceOut" for="guidance">2.0</output>
+              </div>
+              <input type="range" id="guidance" name="guidance" min="1" max="3" step="0.1" value="2" />
+            </div>
+          </div>
+
+          <div class="seed-row">
+            <label for="seed">Seed</label>
+            <div class="seed-control">
+              <input type="number" id="seed" name="seed" min="0" max="2147483647" step="1" value="42" inputmode="numeric" autocomplete="off" />
+              <button type="button" class="icon-btn" id="randomSeed" aria-label="Randomize seed" title="Randomize seed">
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3 6h2.4c3.6 0 4.9 8 8.7 8H17" />
+                  <path d="M3 14h2.4c1.3 0 2.3-1 3.2-2.4M11.2 8.4C12.1 7 13.1 6 14.4 6H17" />
+                  <path d="M15 3.8L17.2 6 15 8.2M15 11.8L17.2 14 15 16.2" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="studio-note">
+            <svg class="note-icon" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 1.8l1.7 5.4 5.5 1.8-5.5 1.8L10 16.2 8.3 10.8 2.8 9l5.5-1.8L10 1.8z" />
+            </svg>
+            <p><strong>Shape assist on.</strong> Basic shape prompts (triangle, circle, square…) start from a clean sketch and are refined by Diffuzer, so they stay recognizable. Other prompts are pure text-to-image; lettering inside v1 outputs still isn’t legible.</p>
+          </div>
+
+          <div class="composer-foot">
+            <button type="submit" class="create-btn" id="createBtn" disabled>
+              <span class="create-main">
+                <svg class="spark-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M10 1.8l1.7 5.4 5.5 1.8-5.5 1.8L10 16.2 8.3 10.8 2.8 9l5.5-1.8L10 1.8z" />
+                </svg>
+                <span id="createLabel">Warming engine…</span>
+              </span>
+              <span class="kbd-hint" aria-hidden="true">⌘↵</span>
+            </button>
+            <p class="fineprint">
+              <span class="fine-dot" aria-hidden="true"></span>
+              Runs locally on CPU · usually 15–35 seconds per 256px image
+            </p>
+          </div>
+        </form>
+
+        <section class="stage panel" id="stage" aria-labelledby="stageTitle">
+          <div class="stage-top">
+            <div class="panel-heading">
+              <span class="section-num warm">02</span>
+              <h2 id="stageTitle">Canvas</h2>
+            </div>
+            <div class="stage-badges">
+              <span class="stage-badge" id="stageSize">256 × 256</span>
+              <span class="stage-badge seed-badge" id="stageSeed">seed —</span>
+            </div>
+          </div>
+
+          <div class="viewport" id="viewport" data-state="idle">
+            <div class="state state-idle" id="stateIdle">
+              <div class="idle-scene" aria-hidden="true">
+                <div class="idle-orb orb-a"></div>
+                <div class="idle-orb orb-b"></div>
+                <div class="idle-orb orb-c"></div>
+                <div class="idle-ring ring-a"></div>
+                <div class="idle-ring ring-b"></div>
+                <div class="idle-ring ring-c"></div>
+                <div class="idle-axis axis-h"></div>
+                <div class="idle-axis axis-v"></div>
+              </div>
+              <div class="idle-copy">
+                <span class="kicker">Canvas ready</span>
+                <p>Your image will <em>surface</em> here.</p>
+                <span class="idle-hint">Write a prompt and press Create</span>
+              </div>
+            </div>
+
+            <div class="state state-running" id="stateRunning" hidden>
+              <img class="latent-preview" id="latentPreview" alt="" hidden />
+              <div class="noise-layer" aria-hidden="true"></div>
+              <div class="running-center">
+                <div class="progress-ring" id="progressRing" style="--p: 0">
+                  <div class="progress-ring-inner">
+                    <span class="ring-num" id="ringValue">0</span>
+                    <span class="ring-unit">percent</span>
+                  </div>
+                </div>
+                <p class="running-prompt" id="runningPrompt"></p>
+              </div>
+              <div class="running-hud">
+                <div class="hud-row">
+                  <span class="stage-label" id="stageLabel">Reading the prompt</span>
+                  <span class="step-fraction" id="stepFraction">00 / 18</span>
+                </div>
+                <div class="hud-bar"><span class="hud-fill" id="progressFill"></span></div>
+                <div class="hud-row hud-meta">
+                  <span id="progressPct">0%</span>
+                  <span id="elapsedLabel">0.0s</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="state state-done" id="stateDone" hidden>
+              <img class="result-image" id="resultImage" alt="Generated image" />
+              <div class="result-shade" aria-hidden="true"></div>
+              <span class="done-badge" id="doneBadge">Rendered</span>
+              <button type="button" class="expand-btn" id="expandBtn" aria-label="View full size" title="View full size">
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="state state-error" id="stateError" hidden>
+              <div class="error-card">
+                <div class="error-icon" aria-hidden="true">!</div>
+                <span class="kicker">Pipeline interrupted</span>
+                <h3>The image didn’t finish.</h3>
+                <p id="errorMessage">Something snagged. Try again in a moment.</p>
+                <button type="button" class="ghost-btn" id="errorDismiss">Back to canvas</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-bottom">
+            <div class="result-copy">
+              <span class="result-eyebrow" id="resultEyebrow">Awaiting prompt</span>
+              <p class="result-prompt" id="resultPrompt">Your generated image and its recipe will show up here.</p>
+            </div>
+            <div class="result-actions" id="resultActions" hidden>
+              <a class="ghost-btn" id="downloadBtn" download>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M2.5 13.5h11" /></svg>
+                <span>Download</span>
+              </a>
+              <button type="button" class="ghost-btn" id="copySeedBtn">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5V4A1.5 1.5 0 009 2.5H4A1.5 1.5 0 002.5 4v5A1.5 1.5 0 004 10.5h1.5" /></svg>
+                <span id="copySeedLabel">Copy seed</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="gallery-section" aria-labelledby="galleryTitle">
+        <div class="gallery-head">
+          <div>
+            <p class="eyebrow">
+              <span>03</span>
+              <span class="rule" aria-hidden="true"></span>
+              <span>Archive</span>
+            </p>
+            <h2 id="galleryTitle">Recent <em>creations</em></h2>
+          </div>
+          <span class="count-chip" id="galleryCount">0 images</span>
+        </div>
+        <div class="gallery-grid" id="galleryGrid"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Diffuzer Studio — temporary local interface</span>
+      <span class="footer-right">v1 EMA · step 30,000 · 256px · CPU</span>
+    </footer>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+    <div class="lightbox-backdrop" data-close-lightbox></div>
+    <div class="lightbox-panel" role="document">
+      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close viewer">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+      </button>
+      <div class="lightbox-media">
+        <img id="lightboxImage" alt="" />
+      </div>
+      <div class="lightbox-info">
+        <p class="eyebrow"><span>Creation</span><span class="rule" aria-hidden="true"></span><span id="lightboxDate">—</span></p>
+        <h3 id="lightboxTitle">Generated image</h3>
+        <p class="lightbox-prompt" id="lightboxPrompt"></p>
+        <dl class="lightbox-meta" id="lightboxMeta"></dl>
+        <a class="primary-link" id="lightboxDownload" download>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M2.5 13.5h11" /></svg>
+          Download PNG
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="sr-only" id="liveRegion" aria-live="polite"></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

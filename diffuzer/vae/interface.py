@@ -57,7 +57,15 @@ class VAEInterface:
             raise ImportError(
                 "diffusers is required to load the pretrained VAE. Install diffusers."
             ) from e
-        vae = AutoencoderKL.from_pretrained(model_name, torch_dtype=dtype)
+        # Prefer the local Hugging Face cache first so offline/unreliable
+        # network environments do not hang checking the Hub. Fall back to a
+        # normal load (which may download) only if the model is not cached.
+        try:
+            vae = AutoencoderKL.from_pretrained(
+                model_name, torch_dtype=dtype, local_files_only=True
+            )
+        except OSError:
+            vae = AutoencoderKL.from_pretrained(model_name, torch_dtype=dtype)
         vae.eval()
         for p in vae.parameters():
             p.requires_grad_(False)

@@ -95,7 +95,13 @@ class DiffuzerGenerator:
             raise ValueError("prompts must be non-empty")
         if scenes is not None and len(scenes) != len(prompts):
             raise ValueError("scenes and prompts must have equal length")
-        text_emb, text_mask = self.text_encoder.encode(prompts)
+        # Dynamic per-batch padding is mask-equivalent to full padding on the
+        # valid tokens and avoids running the text encoder over up to 128
+        # padded positions on CPU. Fall back for custom encoders without it.
+        encode_fn = getattr(self.text_encoder, "encode_dynamic", None)
+        if encode_fn is None:
+            encode_fn = self.text_encoder.encode
+        text_emb, text_mask = encode_fn(prompts)
         text_emb = text_emb.to(self.device, dtype=torch.float32)
         text_mask = text_mask.to(self.device, dtype=torch.bool)
         scene_tokens: dict[str, torch.Tensor] | None = None
