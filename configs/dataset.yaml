@@ -1,7 +1,7 @@
 # Diffuzer v1 dataset configuration for the full 15,000-record Wikimedia dataset
 # (data/manifest.jsonl + data/images/).
 manifest: data/manifest.jsonl
-resolution: 256
+resolution: 512
 train_split: train
 val_split: val
 test_split: test
