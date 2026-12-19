@@ -14,7 +14,7 @@ ema_decay: 0.999
 effective_batch_size: 16
 micro_batch_size: 2
 
-max_steps: 20000
+max_steps: 30000
 time_distribution: uniform   # uniform on [0, 1] or logit_normal
 
 precision: auto              # auto | bf16 | fp16 | fp32

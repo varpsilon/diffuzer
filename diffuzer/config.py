@@ -95,7 +95,7 @@ class TrainingConfig(BaseModel):
     effective_batch_size: int = 16
     micro_batch_size: int = 2
 
-    max_steps: int = 20000
+    max_steps: int = 30000
     time_distribution: Literal["uniform", "logit_normal"] = "uniform"
 
     precision: Literal["auto", "bf16", "fp16", "fp32"] = "auto"

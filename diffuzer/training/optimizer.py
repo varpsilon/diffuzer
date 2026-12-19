@@ -61,7 +61,7 @@ def build_scheduler(
     optimizer: AdamW,
     *,
     warmup_steps: int = 500,
-    total_steps: int = 20000,
+    total_steps: int = 30000,
     min_lr: float = 1e-6,
     base_lr: float | None = None,
 ):

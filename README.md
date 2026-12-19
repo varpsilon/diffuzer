@@ -263,7 +263,7 @@ python scripts/build_kaggle_uploads.py          # builds kaggle_upload/code and 
 3. Attach both Kaggle datasets to the notebook. Section 2 auto-detects them under `/kaggle/input`; `PROJECT_OVERRIDE` / `DATASET_OVERRIDE` are only needed for unusual names.
 4. Run cells sequentially: hardware inspection → dependency check → manifest resolution/splits → validation → GPU caching (train/val only, float16 ≈ 3 GB text + 0.12 GB latents) → cache verification → training → checkpoint inspection → generation → evaluation/ablation → export.
 
-The Kaggle overlay (`configs/kaggle.yaml`) sets `resume: auto` and `keep_last_checkpoints: 2`, so caches (~3 GB) plus latest/best/periodic checkpoints (~5 GB) fit comfortably in the 20 GB `/kaggle/working` limit. The default schedule is a full **20,000 optimizer steps** (16 images/step, full cosine horizon) in one run; checkpoints every 500 steps provide interruption safety without changing the schedule. Use `STOP_AT_STEP` only if a session limit forces an early pause; resuming is exact and keeps the same 20,000-step LR horizon.
+The Kaggle overlay (`configs/kaggle.yaml`) sets `resume: auto` and `keep_last_checkpoints: 2`, so caches (~3 GB) plus latest/best/periodic checkpoints (~5 GB) fit comfortably in the 20 GB `/kaggle/working` limit. The default schedule is a single smooth **30,000 optimizer steps** (16 images/step, full cosine horizon) in one run; checkpoints every 500 steps provide interruption safety without changing the schedule. Expect roughly 7.5–8 hours on T4 x2 including caching/sampling/evaluation, safely under the 12-hour session limit. Use `STOP_AT_STEP` only if a session limit forces an early pause; resuming is exact and keeps the same 30,000-step LR horizon.
 
 Storage strategy:
 
@@ -274,7 +274,7 @@ Storage strategy:
 | `/kaggle/working/cache` | float16 latent and text caches |
 | `/kaggle/temp` / `/tmp` | Temporary only — never relied on for persistence |
 
-`/kaggle/working` persists as notebook output for that session; for a new session, save/commit outputs or attach previous checkpoints/exports as an input dataset. On Kaggle's default **GPU T4 x2** accelerator the training and ablation cells launch `torchrun --standalone --nproc_per_node=2` so both GPUs run DDP (FP16 + GradScaler on T4, BF16 on Ampere+); single-GPU accelerators run one process. Per-rank RNG states are gathered into checkpoints so each rank resumes its own stream, and validation/sampling/exports are rank-0 only. DDP lifecycle (sharding, 2-rank CPU-gloo train→resume→export→main-only sampling) is tested; real CUDA/NCCL multi-GPU hardware execution is not available locally.
+**Persist long runs with `Save Version → Save & Run All` (Commit), not an interactive session.** An interactive Kaggle session stops after ~20 idle minutes and `/kaggle/working` can be wiped on reload/expiry; anything not downloaded or committed as a Notebook version is lost. `Save & Run All` runs the notebook top-to-bottom in its own background session (12-hour limit) and saves its `/kaggle/working` output with the version when it finishes, even if the browser is closed. Before committing: remove extra/experiment cells, set **GPU T4 x2**, enable **Internet**, and set **Settings → Persistence → Files only** (or Variables & Files) as extra protection. After completion, download `diffuzer_v1/export/diffuzer_v1_ema.pt` and checkpoints from the version Output tab. On Kaggle's default **GPU T4 x2** accelerator the training and ablation cells launch `torchrun --standalone --nproc_per_node=2` so both GPUs run DDP (FP16 + GradScaler on T4, BF16 on Ampere+); single-GPU accelerators run one process. Per-rank RNG states are gathered into checkpoints so each rank resumes its own stream, and validation/sampling/exports are rank-0 only. DDP lifecycle (sharding, 2-rank CPU-gloo train→resume→export→main-only sampling) is tested; real CUDA/NCCL multi-GPU hardware execution is not available locally.
 
 ---
 
@@ -301,7 +301,7 @@ Tested in this development environment (Python 3.14, PyTorch 2.15.0+cpu, CPU onl
 - No full training run was executed and no image-quality or ablation results are claimed; the 15,000-record dataset and `validation_report.json` are real and validation passes with 0 errors.
 - The Kaggle notebook was **not executed on Kaggle**.
 - CUDA/NCCL multi-GPU execution on a real T4 x2 (or any GPU), CLIP scoring (needs transformers+torchvision+weights), and periodic sample generation in `train.py` with real pretrained VAE/T5 were not executed. DDP was validated on a 2-process CPU-gloo subprocess integration test, not on GPU hardware.
-- No claim is made about achieved image quality after 20,000 steps or whether structured conditioning improves structural accuracy — that is the purpose of the controlled ablation.
+- No claim is made about achieved image quality after 30,000 steps or whether structured conditioning improves structural accuracy — that is the purpose of the controlled ablation.
 
 ---
 
