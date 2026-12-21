@@ -68,7 +68,7 @@ honest version:
 **done & verified**
 
 - full pipeline implemented and tested: 102 CPU tests + an end-to-end smoke test (train → checkpoint → resume → export → generate)
-- a 30k-step run completed on Kaggle (fp16, ~7.5 h): final validation loss **0.459**, checkpoints + EMA export + evaluation artifacts downloaded (see `kaggle_output/` locally)
+- a 30k-step run completed on Kaggle (fp16, ~7.5 h): final validation loss **0.459**, with checkpoints, EMA export, and 48 evaluation samples downloaded and verified
 - 15k-record dataset validated with 0 errors, leakage-free splits, real licenses recorded
 - CI runs the test suite + smoke test on every push
 
