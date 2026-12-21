@@ -5,11 +5,14 @@ runs/
 cache/
 eval_output/
 generated/
+kaggle_output/
 *.egg-info/
 build/
 dist/
 kaggle_upload/
 .ipynb_checkpoints/
+# Stray auto-generated notebooks at the repo root (real ones live in notebooks/)
+/notebook*.ipynb
 
 # Large/local-only training and download artifacts (dataset manifest+images ARE tracked)
 data/_precache/
