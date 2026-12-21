@@ -66,6 +66,7 @@ def evaluate_weight_file(
     seeds: list[int],
     steps: int,
     guidance_scale: float,
+    sampler: str = "euler",
     out_dir: Path,
     vae: VAEInterface,
     text_encoder: T5TextEncoder,
@@ -102,6 +103,7 @@ def evaluate_weight_file(
         seeds=seeds_rep,
         steps=steps,
         guidance_scale=guidance_scale,
+        sampler=sampler,
     )
     images = gen.decode_latents(latents)
     label_dir = out_dir / label
@@ -141,6 +143,7 @@ def evaluate_weight_file(
             seeds=seeds_rep,
             steps=steps,
             guidance_scale=guidance_scale,
+            sampler=sampler,
         )
         diff = (latents - latents_empty).flatten(1).norm(dim=1)
         scene_effect = {
@@ -197,6 +200,7 @@ def evaluate_weight_file(
             "seeds": seeds,
             "steps": steps,
             "guidance_scale": guidance_scale,
+            "sampler": sampler,
             "num_prompts": len(entries),
             "num_samples": len(samples),
             "generation_meta": gen_meta,
@@ -299,6 +303,12 @@ def main() -> int:
     ap.add_argument("--seeds", default="0,1,2,3")
     ap.add_argument("--steps", type=int, default=30)
     ap.add_argument("--guidance-scale", type=float, default=4.0)
+    ap.add_argument(
+        "--sampler",
+        choices=["euler", "heun"],
+        default="euler",
+        help="flow integrator: euler (1st order, N model calls) or heun (2nd order, 2N calls)",
+    )
     ap.add_argument("--device", default="auto")
     ap.add_argument("--vae-model", default="stabilityai/sd-vae-ft-mse")
     ap.add_argument("--text-model", default="google-t5/t5-base")
@@ -343,6 +353,7 @@ def main() -> int:
         seeds=seeds,
         steps=args.steps,
         guidance_scale=args.guidance_scale,
+        sampler=args.sampler,
         out_dir=out_dir,
         vae=vae,
         text_encoder=text_encoder,
@@ -359,6 +370,7 @@ def main() -> int:
             seeds=seeds,
             steps=args.steps,
             guidance_scale=args.guidance_scale,
+            sampler=args.sampler,
             out_dir=out_dir,
             vae=vae,
             text_encoder=text_encoder,

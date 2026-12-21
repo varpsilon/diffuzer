@@ -1,4 +1,4 @@
-"""Rectified Flow mathematics, loss, time embedding, and Euler sampler tests."""
+"""Rectified Flow mathematics, loss, time embedding, and sampler tests."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import torch
 from diffuzer.flow import (
     euler_integrate,
     euler_sample,
+    heun_integrate,
+    heun_sample,
     interpolate,
     make_guided_velocity_fn,
     per_sample_loss,
@@ -153,6 +155,61 @@ def test_euler_direction_and_analytic_exactness():
         euler_integrate(lambda x, t: v, x0, steps=3, t_start=1.0, t_end=0.0)
     with pytest.raises(ValueError):
         euler_sample(lambda x, t: x[:, :1], x0, steps=2)
+
+
+def test_heun_exact_for_constant_and_linear_in_time_fields():
+    torch.manual_seed(0)
+    x0 = torch.randn(2, 4, 16, 16)
+    x1 = torch.randn(2, 4, 16, 16)
+    v_const = x1 - x0
+    # Constant field: Heun is exact in a single step (same as Euler).
+    out = heun_sample(lambda x, t: v_const, x0, steps=1)
+    assert torch.allclose(out, x1, atol=1e-6)
+
+    # Field v(x, t) = t (x-independent): exact solution is x0 + 1/2.
+    # Heun telescopes to the exact integral for fields linear in t.
+    exact = x0 + 0.5
+    out_lin = heun_sample(lambda x, t: t.view(-1, 1, 1, 1).expand_as(x), x0, steps=30)
+    assert torch.allclose(out_lin, exact, atol=1e-6)
+    # Euler on the same field carries an O(dt) discretization error.
+    out_euler = euler_sample(lambda x, t: t.view(-1, 1, 1, 1).expand_as(x), x0, steps=30)
+    assert not torch.allclose(out_euler, exact, atol=1e-4)
+    assert (out_euler - exact).abs().max() > (out_lin - exact).abs().max()
+
+
+def test_heun_more_accurate_than_euler_on_curved_field():
+    torch.manual_seed(0)
+    x0 = torch.randn(1, 4, 8, 8)
+    # Field v(x, t) = x has the analytic solution x0 * e^t on [0, 1].
+    exact = x0 * math.e
+    euler_out = euler_sample(lambda x, t: x, x0, steps=10)
+    heun_out = heun_sample(lambda x, t: x, x0, steps=10)
+    euler_err = (euler_out - exact).abs().max().item()
+    heun_err = (heun_out - exact).abs().max().item()
+    assert heun_err < euler_err
+    assert heun_err < 0.05  # second-order convergence at this step count
+
+
+def test_heun_validation_times_and_trajectory():
+    torch.manual_seed(0)
+    x0 = torch.randn(2, 4, 8, 8)
+    v = torch.randn_like(x0)
+    with pytest.raises(ValueError):
+        heun_integrate(lambda x, t: v, x0, steps=0)
+    with pytest.raises(ValueError):
+        heun_integrate(lambda x, t: v, x0, steps=3, t_start=1.0, t_end=0.0)
+    with pytest.raises(ValueError):
+        heun_sample(lambda x, t: x[:, :1], x0, steps=2)
+    # Predictor evaluated at t_i, corrector at t_i + dt, interleaved per step.
+    seen: list[float] = []
+
+    def velocity_fn(x, t):
+        seen.append(float(t[0]))
+        return v
+
+    _, traj = heun_integrate(velocity_fn, x0, steps=4, return_trajectory=True)
+    assert len(traj) == 5
+    assert seen == pytest.approx([0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0])
 
 
 def test_cfg_guided_velocity_formula():

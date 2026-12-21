@@ -84,6 +84,7 @@ def build_sample_fn(
             seeds=seeds,
             steps=cfg.training.sampling_steps,
             guidance_scale=cfg.training.guidance_scale,
+            sampler=cfg.training.sampling_sampler,
             metadata_extra={"step": step},
         )
         logger.info("Generated %d samples -> %s", len(records), out_dir)

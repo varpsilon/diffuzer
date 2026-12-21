@@ -61,6 +61,12 @@ def main() -> int:
     ap.add_argument("--seeds", default=None, help="comma-separated per-prompt seeds")
     ap.add_argument("--steps", type=int, default=30)
     ap.add_argument("--guidance-scale", type=float, default=4.0)
+    ap.add_argument(
+        "--sampler",
+        choices=["euler", "heun"],
+        default="euler",
+        help="flow integrator: euler (1st order, N model calls) or heun (2nd order, 2N calls)",
+    )
     ap.add_argument("--device", default="auto")
     ap.add_argument("--precision", default="auto")
     args = ap.parse_args()
@@ -118,6 +124,7 @@ def main() -> int:
         seeds=seeds,
         steps=args.steps,
         guidance_scale=args.guidance_scale,
+        sampler=args.sampler,
         metadata_extra={
             "resolved_precision": resolved,
             "weights": str(args.weights),

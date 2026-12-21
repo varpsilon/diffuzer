@@ -1,4 +1,8 @@
-"""Diffuzer v1 inference: text (+ optional scene) -> Euler Rectified Flow -> RGB."""
+"""Diffuzer inference: text (+ optional scene) -> Rectified Flow -> RGB.
+
+Sampling integrates the learned velocity field with either first-order Euler
+or second-order Heun steps (``sampler="euler"|"heun"``).
+"""
 
 from __future__ import annotations
 
@@ -11,7 +15,7 @@ import torch
 
 from ..config import ModelConfig
 from ..data.preprocessing import save_image_tensor
-from ..flow.sampler import euler_sample
+from ..flow.sampler import euler_sample, heun_sample
 from ..models.diffuzer import Diffuzer
 from ..models.scene_encoder import collate_scene_tokens
 from ..training.checkpoint import load_weights
@@ -137,12 +141,15 @@ class DiffuzerGenerator:
         seeds: list[int] | int = 0,
         steps: int = 30,
         guidance_scale: float = 4.0,
+        sampler: str = "euler",
         x0: torch.Tensor | None = None,
         chunk_size: int | None = 8,
     ) -> tuple[torch.Tensor, dict[str, Any]]:
         b = len(prompts)
         if b == 0:
             raise ValueError("prompts must be non-empty")
+        if sampler not in ("euler", "heun"):
+            raise ValueError(f"unknown sampler {sampler!r}; expected 'euler' or 'heun'")
         if scenes is not None and len(scenes) != b:
             raise ValueError("scenes length must match prompts")
         if isinstance(seeds, int):
@@ -178,12 +185,13 @@ class DiffuzerGenerator:
                     seeds=seed_list[start:end],
                     steps=steps,
                     guidance_scale=guidance_scale,
+                    sampler=sampler,
                     x0=x0[start:end] if x0 is not None else None,
                     chunk_size=None,
                 )
                 chunks.append(lat_chunk)
             latents = torch.cat(chunks, dim=0).float()
-            return latents, self._latent_meta(latents, seed_list, steps, guidance_scale)
+            return latents, self._latent_meta(latents, seed_list, steps, guidance_scale, sampler)
 
         if x0 is None:
             noises = []
@@ -214,8 +222,9 @@ class DiffuzerGenerator:
                 v_uncond = self.model.forward_with_cond(x, t, null_cond, null_mask)
                 return (v_uncond + guidance_scale * (v_cond - v_uncond)).float()
 
-        latents = euler_sample(velocity_fn, x0, steps=steps).float()
-        return latents, self._latent_meta(latents, seed_list, steps, guidance_scale)
+        sample = heun_sample if sampler == "heun" else euler_sample
+        latents = sample(velocity_fn, x0, steps=steps).float()
+        return latents, self._latent_meta(latents, seed_list, steps, guidance_scale, sampler)
 
     def _latent_meta(
         self,
@@ -223,11 +232,13 @@ class DiffuzerGenerator:
         seed_list: list[int],
         steps: int,
         guidance_scale: float,
+        sampler: str = "euler",
     ) -> dict[str, Any]:
         return {
             "seeds": seed_list,
             "steps": int(steps),
             "guidance_scale": float(guidance_scale),
+            "sampler": sampler,
             "latent_shape": list(latents.shape),
             "latent_norm_mean": float(latents.float().norm(dim=1).mean().item()),
             "latent_abs_max": float(latents.abs().max().item()),
@@ -280,6 +291,7 @@ class DiffuzerGenerator:
         seeds: list[int] | int = 0,
         steps: int = 30,
         guidance_scale: float = 4.0,
+        sampler: str = "euler",
         metadata_extra: dict[str, Any] | None = None,
         x0: torch.Tensor | None = None,
     ) -> list[dict[str, Any]]:
@@ -291,6 +303,7 @@ class DiffuzerGenerator:
             seeds=seeds,
             steps=steps,
             guidance_scale=guidance_scale,
+            sampler=sampler,
             x0=x0,
         )
         images = self.decode_latents(latents)

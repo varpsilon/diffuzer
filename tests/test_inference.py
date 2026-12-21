@@ -40,6 +40,34 @@ def _export_tiny(tmp_path, model_cfg, seed=0):
     return path, model, ema
 
 
+def test_generator_sampler_option_euler_vs_heun(tmp_path, tiny_model_config, fake_vae):
+    weights, _, _ = _export_tiny(tmp_path, tiny_model_config)
+    text = _make_encoder(tiny_model_config)
+    gen = DiffuzerGenerator.from_checkpoint(
+        weights, tiny_model_config, fake_vae, text, device="cpu", autocast_dtype=None
+    )
+    prompts = ["A physics diagram."]
+    lat_e, meta_e = gen.sample_latents(
+        prompts, seeds=[0], steps=3, guidance_scale=2.0, sampler="euler"
+    )
+    lat_h, meta_h = gen.sample_latents(
+        prompts, seeds=[0], steps=3, guidance_scale=2.0, sampler="heun"
+    )
+    assert meta_e["sampler"] == "euler"
+    assert meta_h["sampler"] == "heun"
+    assert lat_e.shape == lat_h.shape == (1, 4, 32, 32)
+    assert torch.isfinite(lat_h).all()
+    # Each sampler is deterministic for a fixed seed.
+    lat_h2, _ = gen.sample_latents(
+        prompts, seeds=[0], steps=3, guidance_scale=2.0, sampler="heun"
+    )
+    assert torch.equal(lat_h, lat_h2)
+    # The two integrators follow different trajectories.
+    assert not torch.equal(lat_e, lat_h)
+    with pytest.raises(ValueError):
+        gen.sample_latents(prompts, seeds=[0], steps=2, sampler="midpoint")
+
+
 def test_generator_sampling_determinism_steps_guidance(tmp_path, tiny_model_config, fake_vae):
     weights, _, _ = _export_tiny(tmp_path, tiny_model_config)
     text = _make_encoder(tiny_model_config)
