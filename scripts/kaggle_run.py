@@ -73,7 +73,7 @@ def resolve_dataset(work_root: Path, cache_root: Path) -> Path:
     if not manifest_path.exists():
         raise FileNotFoundError(
             f"Dataset manifest not found: {manifest_path}. "
-            "Clone the full https://github.com/varpsilon/hazard repository (it includes data/)."
+            "Clone the full https://github.com/varpsilon/diffuzer repository (it includes data/)."
         )
 
     cfg = load_config(
