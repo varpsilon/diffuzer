@@ -17,6 +17,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 class ModelConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # Architecture generation marker (v1 checkpoints omit it; default keeps
+    # loading old configs unchanged).
+    arch_version: str = "v1"
+
     latent_channels: int = 4
     latent_size: int = 32
     patch_size: int = 2
@@ -26,6 +30,14 @@ class ModelConfig(BaseModel):
     mlp_ratio: float = 4.0
     norm_eps: float = 1e-6
     rope_theta: float = 10000.0
+
+    # Sparse MoE feed-forward replacement on the last ``moe_blocks`` DiT blocks.
+    # Defaults disable MoE so v1 configs remain bit-compatible.
+    moe_blocks: int = 0
+    moe_num_experts: int = 4
+    moe_top_k: int = 1
+    moe_shared_expert: bool = True
+    moe_aux_loss_coef: float = 0.01
 
     text_dim: int = 768
     text_max_len: int = 128
@@ -63,6 +75,14 @@ class ModelConfig(BaseModel):
             raise ValueError("cond_dropout must be in [0, 1)")
         if self.scene_max_tokens < 1:
             raise ValueError("scene_max_tokens must be >= 1")
+        if self.moe_blocks < 0 or self.moe_blocks > self.depth:
+            raise ValueError("moe_blocks must be in [0, depth]")
+        if self.moe_num_experts < 1:
+            raise ValueError("moe_num_experts must be >= 1")
+        if not 1 <= self.moe_top_k <= self.moe_num_experts:
+            raise ValueError("moe_top_k must satisfy 1 <= moe_top_k <= moe_num_experts")
+        if self.moe_aux_loss_coef < 0:
+            raise ValueError("moe_aux_loss_coef must be >= 0")
         return self
 
     @property
@@ -111,11 +131,17 @@ class TrainingConfig(BaseModel):
     sample_count: int = 4
 
     resume: str | None = None
+    # Warm-start weights-only loading (incompatible optimizer/scheduler state
+    # is intentionally not restored). Ignored when a valid resume checkpoint is
+    # found for the run directory.
+    init_from: str | None = None
+    warm_start_step: int | None = None
     output_dir: str = "runs/diffuzer_v1"
     cache_dir: str = "cache/diffuzer_v1"
 
     sampling_steps: int = 30
     guidance_scale: float = 4.0
+    sampling_sampler: Literal["euler", "heun"] = "euler"
 
     @model_validator(mode="after")
     def _check_batch(self) -> "TrainingConfig":
@@ -130,6 +156,8 @@ class TrainingConfig(BaseModel):
             )
         if self.warmup_steps < 0:
             raise ValueError("warmup_steps must be >= 0")
+        if self.warm_start_step is not None and self.warm_start_step < 0:
+            raise ValueError("warm_start_step must be >= 0 or null")
         return self
 
     @property

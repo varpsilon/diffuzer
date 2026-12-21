@@ -11,7 +11,7 @@ from .scene_encoder import (
     scene_to_tokens,
 )
 from .time_embedding import TimestepEmbedder, sinusoidal_embedding
-from .transformer_block import MLP, TransformerBlock
+from .transformer_block import MLP, MoE, TransformerBlock
 
 __all__ = [
     "Attention",
@@ -30,5 +30,6 @@ __all__ = [
     "TimestepEmbedder",
     "sinusoidal_embedding",
     "MLP",
+    "MoE",
     "TransformerBlock",
 ]

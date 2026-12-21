@@ -32,20 +32,22 @@ from diffuzer.models.scene_encoder import (
 
 def test_default_config_locked_dimensions():
     cfg = load_config().model
-    assert (cfg.latent_channels, cfg.latent_size, cfg.patch_size) == (4, 32, 2)
-    assert cfg.hidden_size == 512
-    assert cfg.depth == 12
-    assert cfg.num_heads == 8
+    assert (cfg.latent_channels, cfg.latent_size, cfg.patch_size) == (4, 64, 2)
+    assert cfg.hidden_size == 640
+    assert cfg.depth == 14
+    assert cfg.num_heads == 10
     assert cfg.head_dim == 64
     assert cfg.mlp_ratio == 4.0
     assert cfg.text_dim == 768
     assert cfg.text_max_len == 128
     assert cfg.scene_depth == 2
-    assert cfg.scene_hidden_size == 512
+    assert cfg.scene_hidden_size == 640
     assert cfg.scene_heads == 8
-    assert cfg.token_grid == 16
-    assert cfg.num_image_tokens == 256
-    assert 256 // cfg.latent_size == 8  # VAE 8x compression check
+    assert cfg.token_grid == 32
+    assert cfg.num_image_tokens == 1024
+    assert 512 // cfg.latent_size == 8  # VAE 8x compression check
+    # MoE is disabled in the locked v1 baseline by default.
+    assert cfg.moe_blocks == 0
 
 
 def test_vae_latent_chain_256_to_32x32x4(fake_vae):
@@ -159,6 +161,55 @@ def test_attention_head_dimensions_and_cross_masking():
     assert torch.allclose(out3, torch.zeros_like(out3), atol=1e-6)
 
 
+def test_cross_kv_cache_equivalence_and_masking(tiny_model, tiny_model_config):
+    b = 2
+    x_t = torch.randn(b, 4, 32, 32)
+    t = torch.rand(b)
+    text_emb = torch.randn(b, 12, tiny_model_config.text_dim)
+    text_mask = torch.zeros(b, 12, dtype=torch.bool)
+    text_mask[:, :7] = True
+    scene = collate_scene_tokens(
+        [Scene(domain="physics"), Scene(domain="chemistry")],
+        tiny_model_config.scene_max_tokens,
+        tiny_model_config.scene_vocab_size,
+    )
+    cond, cond_mask = tiny_model.encode_condition(text_emb, text_mask, scene)
+
+    with torch.no_grad():
+        v_plain = tiny_model.forward_with_cond(x_t, t, cond, cond_mask)
+        cache = tiny_model.prepare_cross_kv_cache(cond)
+        v_cached = tiny_model.forward_with_cond(
+            x_t, t, cond, cond_mask, cross_kv_cache=cache
+        )
+    assert v_cached.shape == v_plain.shape
+    assert torch.allclose(v_plain, v_cached, atol=1e-6)
+
+    # Padded conditioning tokens must not influence the output on either path.
+    pad = ~cond_mask
+    assert bool(pad.any())
+    cond_garbage = cond.masked_fill(pad.unsqueeze(-1), 1e4)
+    with torch.no_grad():
+        v_garbage = tiny_model.forward_with_cond(x_t, t, cond_garbage, cond_mask)
+        cache_g = tiny_model.prepare_cross_kv_cache(cond_garbage)
+        v_garbage_cached = tiny_model.forward_with_cond(
+            x_t, t, cond_garbage, cond_mask, cross_kv_cache=cache_g
+        )
+    assert torch.allclose(v_plain, v_garbage, atol=1e-5)
+    assert torch.allclose(v_garbage, v_garbage_cached, atol=1e-6)
+
+    # A cache with the wrong number of per-block entries is rejected.
+    with pytest.raises(ValueError):
+        tiny_model.forward_with_cond(
+            x_t, t, cond, cond_mask, cross_kv_cache=cache[:-1]
+        )
+
+
+def test_prepare_cross_kv_rejected_for_self_attention():
+    attn = Attention(dim=16, num_heads=4)  # self-attention by default
+    with pytest.raises(ValueError):
+        attn.prepare_cross_kv(torch.randn(1, 4, 16))
+
+
 def test_attention_self_head_split_matches_manual():
     torch.manual_seed(0)
     attn = Attention(dim=16, num_heads=4)
@@ -220,8 +271,8 @@ def test_parameter_count_within_target():
     frozen = total - trainable
     assert total == trainable
     assert frozen == 0
-    assert 50_000_000 <= total <= 80_000_000, total
-    assert len(model.dit.blocks) == cfg.depth == 12
+    assert 130_000_000 <= total <= 150_000_000, total
+    assert len(model.dit.blocks) == cfg.depth == 14
     # per-block: self-attn + cross-attn + MLP + adaLN modulation
     d = cfg.hidden_size
     mlp = d * 4 * d + 4 * d + 4 * d * d + d

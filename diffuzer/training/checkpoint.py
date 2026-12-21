@@ -12,9 +12,26 @@ from typing import Any
 import torch
 import torch.nn as nn
 
+from ..config import ModelConfig
 from ..utils.reproducibility import capture_rng_state
 
 FORMAT_VERSION = 1
+# Model fields that may intentionally differ between a warm-start source and
+# target: expansion only adds capacity (depth, MoE on new tail blocks) and may
+# change the token grid (latent_size) while keeping all copied weights shape-
+# and semantics-identical. MoE hyperparameters only apply to new blocks because
+# source checkpoints must be dense.
+_WARM_START_ALLOWED_DIFFS = {
+    "arch_version",
+    "latent_size",
+    "depth",
+    "scene_depth",
+    "moe_blocks",
+    "moe_num_experts",
+    "moe_top_k",
+    "moe_shared_expert",
+    "moe_aux_loss_coef",
+}
 _FULL_CHECKPOINT_REQUIRED = {
     "format_version",
     "step",
@@ -257,17 +274,174 @@ def read_checkpoint_payload(path: str | Path) -> dict[str, Any]:
     return _load_verified_payload(Path(path))
 
 
-def read_model_config_from_weights(path: str | Path):
-    """Recover the saved ModelConfig from a weights export or full checkpoint."""
-    from ..config import ModelConfig
-
-    payload = read_checkpoint_payload(path)
+def _model_config_from_payload(
+    payload: dict[str, Any], path: str | Path | None = None
+) -> ModelConfig:
     cfg = payload.get("config")
     if not isinstance(cfg, dict):
         raise ValueError(f"Checkpoint has no config: {path}")
     if "model" in cfg:
         cfg = cfg["model"]
-    return ModelConfig.model_validate(cfg), payload
+    return ModelConfig.model_validate(cfg)
+
+
+def read_model_config_from_weights(path: str | Path):
+    """Recover the saved ModelConfig from a weights export or full checkpoint."""
+    payload = read_checkpoint_payload(path)
+    return _model_config_from_payload(payload, path), payload
+
+
+def _new_capacity_key_allowed(key: str, src: ModelConfig, target: ModelConfig) -> bool:
+    """True when a target-only state key belongs to newly appended blocks."""
+    # Both prefixes are "<owner>.blocks.<idx>.<rest>", so the block index is
+    # always at parts[2].
+    parts = key.split(".")
+    if len(parts) >= 3 and parts[2].isdigit():
+        idx = int(parts[2])
+        if key.startswith("dit.blocks."):
+            return src.depth <= idx < target.depth
+        if key.startswith("scene_encoder.blocks."):
+            return src.scene_depth <= idx < target.scene_depth
+    return False
+
+
+def warm_start_from(
+    path: str | Path,
+    model: nn.Module,
+    *,
+    prefer_ema: bool = True,
+) -> dict[str, Any]:
+    """Partially load a compatible older checkpoint into an expanded model.
+
+    Copies every source model tensor with an exact name/shape match (old DiT
+    and scene blocks, embeddings, conditioning, heads) and leaves newly added
+    capacity in place. Newly appended DiT and scene blocks are then forced to
+    an exact identity residual (zero adaLN modulation / zero residual output
+    projections), so a dense v1 model warm-started into the expanded v1.1
+    architecture produces bit-equivalent outputs at initialization.
+
+    Returns a JSON-serializable summary suitable for checkpoint metadata.
+    """
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(path)
+    payload = _load_verified_payload(path)
+
+    if payload.get("format") == "diffuzer_weights_v1":
+        source_state = payload["model_state_dict"]
+        weights_source = "weights_export"
+    elif "model_state_dict" in payload:
+        if "format_version" in payload and payload.get("format_version") != FORMAT_VERSION:
+            raise RuntimeError(
+                f"Unsupported checkpoint format {payload.get('format_version')}"
+            )
+        if prefer_ema and payload.get("ema_state_dict") is not None:
+            source_state = payload["ema_state_dict"]
+            weights_source = "ema"
+        else:
+            source_state = payload["model_state_dict"]
+            weights_source = "model"
+    else:
+        raise ValueError(f"Unrecognised checkpoint format in {path}")
+
+    if not isinstance(source_state, dict):
+        raise ValueError(f"Checkpoint has no model state dict: {path}")
+
+    src = _model_config_from_payload(payload, path)
+    tgt = getattr(model, "config", None)
+    if not isinstance(tgt, ModelConfig):
+        raise TypeError("Target model must expose a ModelConfig as .config")
+
+    if src.moe_blocks != 0:
+        raise ValueError(
+            "Warm-start source must be a dense checkpoint (moe_blocks=0); "
+            f"got moe_blocks={src.moe_blocks}"
+        )
+    if tgt.depth < src.depth:
+        raise ValueError(
+            f"Target depth {tgt.depth} is smaller than source depth {src.depth}"
+        )
+    if tgt.scene_depth < src.scene_depth:
+        raise ValueError(
+            f"Target scene_depth {tgt.scene_depth} is smaller than "
+            f"source scene_depth {src.scene_depth}"
+        )
+    if src.depth > tgt.depth - tgt.moe_blocks:
+        raise ValueError(
+            "Warm-start source blocks overlap target MoE blocks: require "
+            f"source depth {src.depth} <= target depth - moe_blocks "
+            f"({tgt.depth} - {tgt.moe_blocks})"
+        )
+
+    src_dump = src.model_dump(mode="json")
+    tgt_dump = tgt.model_dump(mode="json")
+    mismatches = {
+        key: (src_dump[key], tgt_dump[key])
+        for key in tgt_dump
+        if key not in _WARM_START_ALLOWED_DIFFS
+        and src_dump.get(key) != tgt_dump[key]
+    }
+    if mismatches:
+        details = ", ".join(f"{k}: {v[0]!r} != {v[1]!r}" for k, v in sorted(mismatches.items()))
+        raise ValueError(f"Incompatible warm-start model config: {details}")
+
+    target_state = model.state_dict()
+    missing_in_target: list[str] = []
+    shape_mismatch: list[str] = []
+    for key, tensor in source_state.items():
+        if key not in target_state:
+            missing_in_target.append(key)
+            continue
+        if tuple(tensor.shape) != tuple(target_state[key].shape):
+            shape_mismatch.append(
+                f"{key}: {tuple(tensor.shape)} != {tuple(target_state[key].shape)}"
+            )
+    if missing_in_target or shape_mismatch:
+        details = []
+        if missing_in_target:
+            details.append(f"source keys missing in target: {missing_in_target[:5]}")
+        if shape_mismatch:
+            details.append(f"shape mismatches: {shape_mismatch[:5]}")
+        raise ValueError("Incompatible warm-start weights: " + "; ".join(details))
+
+    unexpected_new = [
+        key
+        for key in target_state
+        if key not in source_state and not _new_capacity_key_allowed(key, src, tgt)
+    ]
+    if unexpected_new:
+        raise ValueError(
+            "Target has keys not explained by appended capacity: "
+            f"{unexpected_new[:5]}"
+        )
+
+    model.load_state_dict(source_state, strict=False)
+
+    new_dit_blocks = list(range(src.depth, tgt.depth))
+    new_scene_blocks = list(range(src.scene_depth, tgt.scene_depth))
+    for idx in new_dit_blocks:
+        model.dit.blocks[idx].init_identity_residual()
+    if model.scene_encoder is not None:
+        for idx in new_scene_blocks:
+            model.scene_encoder.blocks[idx].init_identity_residual()
+
+    return {
+        "source": str(path),
+        "source_step": payload.get("step"),
+        "source_arch_version": src.arch_version,
+        "source_weights": weights_source,
+        "target_arch_version": tgt.arch_version,
+        "source_depth": src.depth,
+        "target_depth": tgt.depth,
+        "source_scene_depth": src.scene_depth,
+        "target_scene_depth": tgt.scene_depth,
+        "source_latent_size": src.latent_size,
+        "target_latent_size": tgt.latent_size,
+        "loaded_keys": len(source_state),
+        "new_dit_blocks": new_dit_blocks,
+        "new_scene_blocks": new_scene_blocks,
+        "identity_initialized": True,
+    }
 
 
 def link_or_copy(src: Path, dst: Path) -> None:

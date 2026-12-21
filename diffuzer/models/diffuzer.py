@@ -14,7 +14,7 @@ from .scene_encoder import SceneEncoder, collate_scene_tokens
 
 
 class Diffuzer(nn.Module):
-    """Diffuzer v1 velocity-prediction model.
+    """Diffuzer velocity-prediction model.
 
     The model owns only the trainable components (DiT + conditioning + scene
     encoder). The frozen VAE and T5 encoder are external interfaces used by
@@ -92,14 +92,27 @@ class Diffuzer(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         return self.conditioning.null_condition(batch_size, device, dtype)
 
+    def prepare_cross_kv_cache(
+        self, cond: torch.Tensor
+    ) -> list[tuple[torch.Tensor, torch.Tensor] | None]:
+        return self.dit.prepare_cross_kv_cache(cond)
+
     def forward_with_cond(
         self,
         x_t: torch.Tensor,
         t: torch.Tensor,
         cond: torch.Tensor,
         cond_mask: torch.Tensor,
+        *,
+        cross_kv_cache: list[tuple[torch.Tensor, torch.Tensor] | None] | None = None,
     ) -> torch.Tensor:
-        return self.dit(x_t, t, cond, cond_mask)
+        return self.dit(
+            x_t, t, cond, cond_mask, cross_kv_cache=cross_kv_cache
+        )
+
+    @property
+    def last_aux_loss(self) -> torch.Tensor | None:
+        return self.dit.last_aux_loss
 
     def forward(
         self,
@@ -112,14 +125,14 @@ class Diffuzer(nn.Module):
         generator: torch.Generator | None = None,
     ) -> torch.Tensor:
         """
-        x_t: (B, 4, 32, 32) interpolated latent
+        x_t: (B, 4, H/8, W/8) interpolated latent (32x32 for 256², 64x64 for 512²)
         t: (B,) time in [0, 1]
         text_emb: (B, L, text_dim)
         text_mask: (B, L) bool
         scene_tokens: optional dict of scene token tensors (see scene_encoder.py)
         cond_dropout: if None, uses config cond_dropout during training only;
                       an explicit float overrides for forced dropout tests.
-        Returns velocity (B, 4, 32, 32).
+        Returns velocity with the same shape as x_t.
         """
         b = x_t.shape[0]
         if text_emb.shape[0] != b:

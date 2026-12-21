@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 
 from .attention import Attention
 from .embeddings import RMSNorm
-from .transformer_block import MLP
+from .moe import MLP
 
 # ---------------------------------------------------------------------------
 # Token kinds (must match scene_kind_size >= 16)
@@ -322,6 +322,14 @@ class SceneBlock(nn.Module):
         self.attn = Attention(dim, num_heads)
         self.norm2 = RMSNorm(dim, eps=norm_eps)
         self.mlp = MLP(dim, int(dim * mlp_ratio))
+
+    def init_identity_residual(self) -> None:
+        """Zero both residual branches so this block is exactly an identity."""
+        with torch.no_grad():
+            self.attn.out_proj.weight.zero_()
+            self.attn.out_proj.bias.zero_()
+            self.mlp.fc2.weight.zero_()
+            self.mlp.fc2.bias.zero_()
 
     def forward(self, x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
         x = x + self.attn(self.norm1(x), key_padding_mask=mask)

@@ -80,5 +80,37 @@ def build_scheduler(
     )
 
 
+def set_scheduler_position(
+    scheduler: LambdaLR,
+    optimizer: torch.optim.Optimizer,
+    step: int,
+    *,
+    warmup_steps: int,
+    total_steps: int,
+    min_lr: float,
+    base_lr: float,
+) -> float:
+    """Place a freshly built cosine scheduler at ``step`` without replaying.
+
+    Used by warm-start runs that start at a non-zero optimizer step (e.g. the
+    v1 30k checkpoint continuing to the 40k schedule horizon).
+    """
+    if step < 0:
+        raise ValueError("step must be >= 0")
+    if base_lr <= 0 or min_lr < 0 or min_lr > base_lr:
+        raise ValueError("invalid learning rate bounds")
+    ratio = min_lr / base_lr
+    lr = float(
+        base_lr
+        * cosine_with_warmup_lambda(warmup_steps, total_steps, ratio)(int(step))
+    )
+    for group in optimizer.param_groups:
+        group["lr"] = lr
+    scheduler.last_epoch = int(step)
+    if hasattr(scheduler, "_last_lr"):
+        scheduler._last_lr = [lr for _ in optimizer.param_groups]
+    return lr
+
+
 def count_trainable_parameters(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters() if p.requires_grad)

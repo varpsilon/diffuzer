@@ -42,6 +42,18 @@ class Attention(nn.Module):
         b, n, _ = x.shape
         return x.reshape(b, n, self.num_heads, self.head_dim).transpose(1, 2)
 
+    def prepare_cross_kv(
+        self, context: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Project cross-attention keys/values once for reuse across steps."""
+        if not self.is_cross:
+            raise ValueError("prepare_cross_kv is only valid for cross-attention")
+        if context.ndim != 3:
+            raise ValueError(
+                f"context must be 3D (B, Nk, D), got {tuple(context.shape)}"
+            )
+        return self._split(self.k_proj(context)), self._split(self.v_proj(context))
+
     def forward(
         self,
         x: torch.Tensor,
@@ -49,6 +61,7 @@ class Attention(nn.Module):
         context: torch.Tensor | None = None,
         key_padding_mask: torch.Tensor | None = None,
         rope: tuple[torch.Tensor, torch.Tensor] | None = None,
+        kv_cache: tuple[torch.Tensor, torch.Tensor] | None = None,
     ) -> torch.Tensor:
         """
         x: (B, Nq, D) queries.
@@ -57,18 +70,40 @@ class Attention(nn.Module):
         rope: optional precomputed (cos, sin) — not used here; q/k are rotated in
               ``forward_with_qk`` for self-attention. This argument is accepted
               to keep the interface explicit.
+        kv_cache: optional pre-projected cross-attention (k, v) from
+              ``prepare_cross_kv`` so repeated sampling steps skip the K/V
+              projections.
         """
         b, nq, _ = x.shape
         if self.is_cross:
-            if context is None:
+            if context is None and kv_cache is None:
                 raise ValueError("context is required for cross-attention")
-            nk = context.shape[1]
             q = self._split(self.q_proj(x))
-            k = self._split(self.k_proj(context))
-            v = self._split(self.v_proj(context))
+            if kv_cache is not None:
+                if not isinstance(kv_cache, tuple) or len(kv_cache) != 2:
+                    raise ValueError("kv_cache must be a (k, v) tuple")
+                k, v = kv_cache
+                if k.ndim != 4 or v.shape != k.shape:
+                    raise ValueError("kv_cache k/v must be matching 4D tensors")
+                expected = (b, self.num_heads, k.shape[2], self.head_dim)
+                if tuple(k.shape) != expected or tuple(v.shape) != expected:
+                    raise ValueError(
+                        f"kv_cache shape {tuple(k.shape)} != expected {expected}"
+                    )
+                if k.device != x.device or v.device != x.device:
+                    raise ValueError("kv_cache must be on the same device as x")
+                nk = k.shape[2]
+                k = k.to(dtype=q.dtype)
+                v = v.to(dtype=q.dtype)
+            else:
+                assert context is not None
+                nk = context.shape[1]
+                k, v = self.prepare_cross_kv(context)
         else:
             if context is not None:
                 raise ValueError("context is not accepted for self-attention")
+            if kv_cache is not None:
+                raise ValueError("kv_cache is not accepted for self-attention")
             nk = nq
             qkv = self.qkv(x)
             q, k, v = qkv.chunk(3, dim=-1)

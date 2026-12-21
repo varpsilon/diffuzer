@@ -11,7 +11,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset, Subset
 
-from ..config import DiffuzerConfig
+from ..config import DiffuzerConfig, ModelConfig
 from ..data.dataset import build_epoch_indices, collate_batch
 from ..flow.loss import rectified_flow_loss
 from ..flow.rectified_flow import rectified_flow_batch
@@ -27,6 +27,7 @@ from .checkpoint import (
     save_checkpoint,
     save_state_json,
     update_latest_link,
+    warm_start_from,
 )
 from .distributed import (
     DistributedInfo,
@@ -36,7 +37,7 @@ from .distributed import (
     wrap_ddp,
 )
 from .ema import EMA
-from .optimizer import build_optimizer, build_scheduler
+from .optimizer import build_optimizer, build_scheduler, set_scheduler_position
 from .validation import compute_validation_loss
 
 
@@ -52,6 +53,7 @@ class Trainer:
         dist_info: DistributedInfo | None = None,
         sample_fn: Callable[[int, nn.Module], None] | None = None,
         resume_path: str | Path | None = None,
+        init_from: str | Path | None = None,
     ):
         self.config = config
         self.model_cfg = config.model
@@ -148,8 +150,10 @@ class Trainer:
         self.step = 0
         self.best_val_loss = math.inf
         self.last_saved_step: int | None = None
+        self.warm_start_meta: dict[str, Any] | None = None
 
-        # Resume if requested
+        # Resume if requested; warm-start only applies when starting a new run
+        # (a valid resume checkpoint takes precedence over init_from).
         path: Path | None = None
         if resume_path is not None:
             path = Path(resume_path)
@@ -164,6 +168,10 @@ class Trainer:
                 )
         if path is not None:
             self._resume_from(path)
+        else:
+            init_path = init_from if init_from is not None else self.train_cfg.init_from
+            if init_path:
+                self._warm_start_from(Path(init_path))
 
         self.log.info(
             "Trainer ready | device=%s precision=%s effective_batch=%d micro_batch=%d "
@@ -181,14 +189,21 @@ class Trainer:
     # Checkpoint helpers
     # ------------------------------------------------------------------
     def _metadata(self) -> dict[str, Any]:
-        return {
+        meta: dict[str, Any] = {
             "best_val_loss": self.best_val_loss if math.isfinite(self.best_val_loss) else None,
             "resolved_precision": self.resolved_precision,
             "effective_batch_size": self.global_batch_size,
             "micro_batch_size": self.micro_batch_size,
             "grad_accum_steps": self.grad_accum_steps,
             "world_size": self.world_size,
+            "arch_version": self.model_cfg.arch_version,
+            "resolution": self.data_cfg.resolution,
+            "latent_size": self.model_cfg.latent_size,
+            "num_image_tokens": self.model_cfg.num_image_tokens,
         }
+        if self.warm_start_meta is not None:
+            meta["warm_start"] = self.warm_start_meta
+        return meta
 
     def _checkpoint_rng_state(self) -> dict[str, Any]:
         """Capture this rank's RNG and gather per-rank states for checkpointing.
@@ -236,9 +251,16 @@ class Trainer:
             raise ValueError(
                 "Checkpoint has no model configuration; cannot verify architecture."
             )
-        ckpt_model = ckpt_cfg["model"]
+        try:
+            ckpt_model_cfg = ModelConfig.model_validate(ckpt_cfg["model"])
+        except Exception as exc:
+            raise ValueError(
+                "Checkpoint model configuration is invalid; cannot verify architecture."
+            ) from exc
         current_model = self.model_cfg.model_dump(mode="json")
-        if ckpt_model != current_model:
+        # Compare parsed configs so older checkpoints that omit newer defaulted
+        # fields (arch_version, MoE fields) remain resumable under v1 defaults.
+        if ckpt_model_cfg.model_dump(mode="json") != current_model:
             raise ValueError(
                 "Checkpoint model configuration does not match current model config. "
                 "Refusing to resume into a mismatched architecture."
@@ -257,6 +279,8 @@ class Trainer:
         )
         self.step = int(payload["step"])
         meta = payload.get("metadata") or {}
+        if isinstance(meta.get("warm_start"), dict):
+            self.warm_start_meta = meta["warm_start"]
         best = meta.get("best_val_loss")
         # A periodic checkpoint is written before validation at the same step;
         # state.json is written afterwards and may hold a newer best value for
@@ -280,6 +304,48 @@ class Trainer:
         self.best_val_loss = float(best) if best is not None else math.inf
         self.last_saved_step = self.step
         self.log.info("Resumed from %s at step %d", path, self.step)
+
+    def _warm_start_from(self, path: Path) -> None:
+        info = warm_start_from(path, self.raw_model)
+        self.warm_start_meta = info
+        start_step = self.train_cfg.warm_start_step
+        if start_step is None:
+            raw_source_step = info.get("source_step")
+            try:
+                start_step = int(raw_source_step) if raw_source_step is not None else 0
+            except (TypeError, ValueError):
+                start_step = 0
+        start_step = int(start_step)
+        if start_step > self.train_cfg.max_steps:
+            raise ValueError(
+                f"Warm-start step {start_step} exceeds max_steps "
+                f"{self.train_cfg.max_steps}; increase training.max_steps or set "
+                "training.warm_start_step explicitly."
+            )
+        self.step = start_step
+        # Recreate EMA from the loaded weights (the original EMA copy was made
+        # from random initialization before warm-start loading).
+        self.ema = EMA(self.raw_model, decay=self.train_cfg.ema_decay).to(self.device)
+        lr = set_scheduler_position(
+            self.scheduler,
+            self.optimizer,
+            self.step,
+            warmup_steps=self.train_cfg.warmup_steps,
+            total_steps=self.train_cfg.max_steps,
+            min_lr=self.train_cfg.min_lr,
+            base_lr=self.train_cfg.learning_rate,
+        )
+        self.log.info(
+            "Warm-started from %s (%s weights) at step %d | lr %.2e | loaded %d keys | "
+            "new DiT blocks %s, new scene blocks %s",
+            path,
+            info.get("source_weights"),
+            self.step,
+            lr,
+            int(info.get("loaded_keys", 0)),
+            info.get("new_dit_blocks"),
+            info.get("new_scene_blocks"),
+        )
 
     def save_checkpoint_now(
         self,
@@ -386,6 +452,7 @@ class Trainer:
                     self.model.train()
                     self.optimizer.zero_grad(set_to_none=True)
                     loss_sum = 0.0
+                    aux_loss_sum = 0.0
                     for micro_i in range(self.grad_accum_steps):
                         batch = next(it)
                         x1 = batch["x1"].to(self.device, non_blocking=True)
@@ -410,13 +477,21 @@ class Trainer:
                                 text_mask,
                                 scene_tokens,
                             )
-                            loss = rectified_flow_loss(v_pred, flow["v_target"])
+                            flow_loss = rectified_flow_loss(v_pred, flow["v_target"])
+                            aux_loss = self.raw_model.last_aux_loss
+                            if aux_loss is not None:
+                                loss = flow_loss + aux_loss
+                                aux_loss_sum += (
+                                    float(aux_loss.detach().item()) / self.grad_accum_steps
+                                )
+                            else:
+                                loss = flow_loss
                         loss_scaled = loss / self.grad_accum_steps
                         if self.scaler is not None and self.scaler.is_enabled():
                             self.scaler.scale(loss_scaled).backward()
                         else:
                             loss_scaled.backward()
-                        loss_sum += float(loss.detach().item()) / self.grad_accum_steps
+                        loss_sum += float(flow_loss.detach().item()) / self.grad_accum_steps
 
                     scaler_active = (
                         self.scaler is not None and self.scaler.is_enabled()
@@ -468,6 +543,8 @@ class Trainer:
                             "step": self.step,
                             "epoch": epoch,
                             "loss": loss_sum,
+                            "aux_loss": aux_loss_sum,
+                            "total_loss": loss_sum + aux_loss_sum,
                             "grad_norm": grad_norm,
                             "lr": lr,
                             "step_time_s": step_time,

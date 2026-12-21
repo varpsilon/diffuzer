@@ -11,6 +11,7 @@ import pytest
 import torch
 
 from diffuzer.models import Diffuzer
+from diffuzer.models.scene_encoder import collate_scene_tokens
 from diffuzer.training.checkpoint import (
     export_weights,
     load_checkpoint,
@@ -21,6 +22,7 @@ from diffuzer.training.checkpoint import (
     save_checkpoint,
     update_latest_link,
     verify_checkpoint,
+    warm_start_from,
 )
 from diffuzer.training.ema import EMA
 from diffuzer.training.optimizer import build_optimizer, build_scheduler
@@ -341,3 +343,117 @@ def test_restore_rng_state_per_rank_envelope_restores_selected_rank():
     seed_everything(5)
     restore_rng_state(envelope, rank=9, device="cpu")
     assert torch.equal(torch.rand(3), exp0)
+
+
+def _save_dense_source(tmp_path, tiny_model_config, *, moe_blocks=0, perturb=True):
+    """Save a source checkpoint from a (possibly MoE) model for warm-start tests."""
+    seed_everything(0)
+    src_cfg = tiny_model_config.model_copy(update={"moe_blocks": moe_blocks})
+    src_model = Diffuzer(src_cfg)
+    if perturb:
+        with torch.no_grad():
+            for p in src_model.parameters():
+                p.add_(torch.randn_like(p) * 0.01)
+    ckpt = tmp_path / "checkpoints" / "step_0000005.pt"
+    save_checkpoint(
+        ckpt,
+        model=src_model,
+        ema=None,
+        optimizer=None,
+        scheduler=None,
+        scaler=None,
+        step=5,
+        config=_config_dict(src_cfg),
+        metadata={},
+    )
+    return ckpt, src_model, src_cfg
+
+
+def _warm_forward_inputs(cfg, b=2):
+    torch.manual_seed(11)
+    x_t = torch.randn(b, cfg.latent_channels, cfg.latent_size, cfg.latent_size)
+    t = torch.rand(b)
+    text_emb = torch.randn(b, 8, cfg.text_dim)
+    text_mask = torch.ones(b, 8, dtype=torch.bool)
+    scene = collate_scene_tokens(
+        [None, None], cfg.scene_max_tokens, cfg.scene_vocab_size
+    )
+    return x_t, t, text_emb, text_mask, scene
+
+
+def test_warm_start_expansion_copies_weights_and_identity_initializes_new_blocks(
+    tmp_path, tiny_model_config
+):
+    ckpt, src_model, src_cfg = _save_dense_source(tmp_path, tiny_model_config)
+
+    # Expanded target: one extra DiT block (MoE), one extra scene block.
+    expanded_cfg = tiny_model_config.model_copy(
+        update={"depth": 3, "moe_blocks": 1, "scene_depth": 3}
+    )
+    torch.manual_seed(7)
+    tgt_model = Diffuzer(expanded_cfg)
+    summary = warm_start_from(ckpt, tgt_model)
+
+    assert summary["loaded_keys"] > 0
+    assert summary["new_dit_blocks"] == [2]
+    assert summary["new_scene_blocks"] == [2]
+    assert summary["identity_initialized"] is True
+    assert summary["source_weights"] == "model"  # no EMA in the source checkpoint
+    assert summary["source_step"] == 5
+
+    # Every source tensor was copied verbatim into the target.
+    src_state = src_model.state_dict()
+    tgt_state = tgt_model.state_dict()
+    for key, val in src_state.items():
+        assert torch.equal(tgt_state[key], val), f"key not copied: {key}"
+
+    # Newly appended blocks are exact identity: eval-mode outputs match the
+    # dense source model bit-for-bit on identical inputs.
+    src_model.eval()
+    tgt_model.eval()
+    x_t, t, text_emb, text_mask, scene = _warm_forward_inputs(expanded_cfg)
+    with torch.no_grad():
+        v_src = src_model(x_t, t, text_emb, text_mask, scene)
+        v_tgt = tgt_model(x_t, t, text_emb, text_mask, scene)
+    assert v_tgt.shape == v_src.shape
+    assert torch.allclose(v_src, v_tgt, atol=1e-6)
+
+
+def test_warm_start_rejects_incompatible_targets(tmp_path, tiny_model_config):
+    ckpt, _, _ = _save_dense_source(tmp_path, tiny_model_config)
+
+    # Shrinking depth is not an expansion.
+    with pytest.raises(ValueError):
+        warm_start_from(
+            ckpt, Diffuzer(tiny_model_config.model_copy(update={"depth": 1}))
+        )
+    # Shrinking scene depth is not an expansion either.
+    with pytest.raises(ValueError):
+        warm_start_from(
+            ckpt,
+            Diffuzer(tiny_model_config.model_copy(update={"scene_depth": 1})),
+        )
+    # Source blocks must not overlap target MoE blocks.
+    with pytest.raises(ValueError):
+        warm_start_from(
+            ckpt,
+            Diffuzer(
+                tiny_model_config.model_copy(update={"depth": 3, "moe_blocks": 2})
+            ),
+        )
+    # Hidden size is not an allowed expansion diff.
+    with pytest.raises(ValueError):
+        warm_start_from(
+            ckpt, Diffuzer(tiny_model_config.model_copy(update={"hidden_size": 64}))
+        )
+
+
+def test_warm_start_rejects_moe_source(tmp_path, tiny_model_config):
+    ckpt, _, _ = _save_dense_source(tmp_path, tiny_model_config, moe_blocks=1)
+    with pytest.raises(ValueError, match="dense"):
+        warm_start_from(ckpt, Diffuzer(tiny_model_config))
+
+
+def test_warm_start_rejects_missing_file(tmp_path, tiny_model_config):
+    with pytest.raises(FileNotFoundError):
+        warm_start_from(tmp_path / "nope.pt", Diffuzer(tiny_model_config))
